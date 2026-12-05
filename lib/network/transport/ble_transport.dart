@@ -69,7 +69,7 @@ class BleTransport implements BluetoothTransportService {
       'serviceUuid': BluetoothTransportService.gameServiceUuid,
       'rxCharUuid': BluetoothTransportService.rxCharUuid,
       'txCharUuid': BluetoothTransportService.txCharUuid,
-      'roomName': 'TLMN-$roomCode-$hostName',
+      'roomName': 'TLMN-${roomCode.substring(0, roomCode.length > 4 ? 4 : roomCode.length)}',
       'maxClients': 3, // Host + 3 Clients = tối đa 4 người chơi
     });
 
@@ -190,12 +190,12 @@ class BleTransport implements BluetoothTransportService {
         await Future<void>.delayed(const Duration(milliseconds: 12));
       }
     } else {
-      // Client chỉ gửi lên Host qua RX_CHAR
+      // Client gửi lên Host qua RX_CHAR (dùng Write With Response để không mất gói)
       final rx = _rxChar;
       if (rx == null) return;
       for (final frame in frames) {
-        await rx.write(frame, withoutResponse: rx.properties.writeWithoutResponse);
-        await Future<void>.delayed(const Duration(milliseconds: 12));
+        await rx.write(frame, withoutResponse: false);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     }
   }
@@ -218,6 +218,12 @@ class BleTransport implements BluetoothTransportService {
     final peerId = rawEvent['peerId'] as String? ?? 'unknown';
 
     switch (eventType) {
+      case 'advertisingStarted':
+        _eventController.add('ADV_OK');
+        break;
+      case 'advertisingFailed':
+        _eventController.add('ADV_FAILED:${rawEvent['code']}');
+        break;
       case 'peerConnected':
         _connectedClientPeerIds.add(peerId);
         _eventController.add('PEER_CONNECTED:$peerId');
@@ -231,7 +237,19 @@ class BleTransport implements BluetoothTransportService {
         final bytes = (rawEvent['data'] as Uint8List?)?.toList();
         if (bytes != null) {
           final msg = _assembler.addFrame(peerId, bytes);
-          if (msg != null) _messageController.add(msg);
+          if (msg != null) {
+            // Đính kèm peerId (MAC address BLE thật) để HostSession trả lời đúng thiết bị
+            final enriched = GameMessage(
+              type: msg.type,
+              seq: msg.seq,
+              senderId: msg.senderId,
+              payload: {
+                ...msg.payload,
+                '_transportPeerId': peerId,
+              },
+            );
+            _messageController.add(enriched);
+          }
         }
         break;
     }

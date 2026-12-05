@@ -93,7 +93,9 @@ class HostSession {
     switch (msg.type) {
       case MessageType.joinRequest:
         if (engine.players.length >= 4 || engine.isPlaying) return;
-        final peerId = msg.payload['peerId'] as String? ?? msg.senderId;
+        final peerId = msg.payload['_transportPeerId'] as String? ??
+            msg.payload['peerId'] as String? ??
+            msg.senderId;
         final name = msg.payload['name'] as String? ?? 'Khách';
         final exists = engine.players.any((p) => p.id == msg.senderId);
         if (!exists) {

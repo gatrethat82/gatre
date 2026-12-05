@@ -30,6 +30,7 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
 
   StreamSubscription<List<DiscoveredRoom>>? _roomsSub;
   StreamSubscription<void>? _sessionSub;
+  StreamSubscription<String>? _connEvtSub;
 
   @override
   void initState() {
@@ -37,12 +38,27 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
     _roomsSub = _transport.discoveredRooms.listen((list) {
       if (mounted) setState(() => _rooms = list);
     });
+    _connEvtSub = _transport.connectionEvents.listen((evt) {
+      if (!mounted) return;
+      setState(() {
+        if (evt == 'ADV_OK') {
+          _status = '🔵 Đang phát sóng Bluetooth BLE thành công! Chờ máy khác tìm phòng...';
+        } else if (evt.startsWith('ADV_FAILED:')) {
+          _status = '❌ Lỗi phát sóng BLE ($evt). Hãy kiểm tra Bluetooth đã bật chưa.';
+        } else if (evt.startsWith('PEER_CONNECTED:')) {
+          _status = '✅ Có thiết bị vừa kết nối BLE! Đang chờ gói xin vào phòng...';
+        } else if (evt.startsWith('CONNECTED_TO_HOST:')) {
+          _status = '✅ Đã kết nối máy Host! Đang xin vào phòng...';
+        }
+      });
+    });
   }
 
   @override
   void dispose() {
     _roomsSub?.cancel();
     _sessionSub?.cancel();
+    _connEvtSub?.cancel();
     _hostSession?.dispose();
     _clientSession?.dispose();
     _nameController.dispose();

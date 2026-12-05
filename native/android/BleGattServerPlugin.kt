@@ -165,12 +165,17 @@ class BleGattServerPlugin(
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .build()
 
+        // Tách Service UUID (advData) và Device Name (scanResponse) để không vượt quá 31 bytes BLE
         val advData = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
+            .setIncludeDeviceName(false)
             .addServiceUuid(ParcelUuid(serviceUuid))
             .build()
 
-        advertiser?.startAdvertising(settings, advData, advertiseCallback)
+        val scanResponse = AdvertiseData.Builder()
+            .setIncludeDeviceName(true)
+            .build()
+
+        advertiser?.startAdvertising(settings, advData, scanResponse, advertiseCallback)
         result.success(true)
     }
 
@@ -179,10 +184,14 @@ class BleGattServerPlugin(
         val device = connectedPeers[peerId] ?: return
         val server = gattServer ?: return
         val txChar = txCharacteristic ?: return
-        @Suppress("DEPRECATION")
-        txChar.value = data
-        @Suppress("DEPRECATION")
-        server.notifyCharacteristicChanged(device, txChar, false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            server.notifyCharacteristicChanged(device, txChar, false, data)
+        } else {
+            @Suppress("DEPRECATION")
+            txChar.value = data
+            @Suppress("DEPRECATION")
+            server.notifyCharacteristicChanged(device, txChar, false)
+        }
     }
 
     @SuppressLint("MissingPermission")
