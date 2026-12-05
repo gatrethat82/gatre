@@ -58,5 +58,29 @@ import UIKit
     plistFile.writeAsStringSync(plist);
   }
 
-  stdout.writeln('Đã cấu hình xong iOS Native CoreBluetooth GATT Server & Info.plist.');
+  // 4. Đảm bảo Podfile bật iOS 13.0 và macro PERMISSION_BLUETOOTH=1 cho permission_handler
+  final podfile = File('ios/Podfile');
+  if (podfile.existsSync()) {
+    var podContent = podfile.readAsStringSync();
+    podContent = podContent.replaceFirst(
+      RegExp(r"#?\s*platform\s+:ios,\s*'[^']+'"),
+      "platform :ios, '13.0'",
+    );
+    if (!podContent.contains('PERMISSION_BLUETOOTH=1')) {
+      podContent = podContent.replaceFirst(
+        'flutter_additional_ios_build_settings(target)',
+        '''flutter_additional_ios_build_settings(target)
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
+        '\$(inherited)',
+        'PERMISSION_BLUETOOTH=1',
+      ]
+    end''',
+      );
+    }
+    podfile.writeAsStringSync(podContent);
+  }
+
+  stdout.writeln('Đã cấu hình xong iOS Native CoreBluetooth GATT Server, Info.plist & Podfile.');
 }

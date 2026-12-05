@@ -22,11 +22,15 @@ jobs:
       - name: Khởi tạo khung iOS chuẩn theo Flutter SDK
         run: flutter create . --platforms=ios --org com.tienlen --project-name tien_len_bluetooth
 
-      - name: Tích hợp Native CoreBluetooth GATT Server & Info.plist
+      - name: Tải thư viện Flutter & sinh Podfile
+        run: flutter pub get
+
+      - name: Tích hợp Native CoreBluetooth GATT Server, Info.plist & Podfile
         run: dart run scripts/configure_ios.dart
 
       - name: Thêm BleGattServerPlugin.swift vào Xcode project (pbxproj)
         run: |
+          gem install xcodeproj --no-document || sudo gem install xcodeproj --no-document
           ruby -e '
             require "xcodeproj"
             proj = Xcodeproj::Project.open("ios/Runner.xcodeproj")
@@ -36,9 +40,6 @@ jobs:
             target.source_build_phase.add_file_reference(file_ref) unless target.source_build_phase.files_references.include?(file_ref)
             proj.save
           '
-
-      - name: Tải thư viện Flutter & CocoaPods
-        run: flutter pub get
 
       - name: Biên dịch iOS Release (No Codesign)
         run: flutter build ios --release --no-codesign
