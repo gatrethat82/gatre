@@ -1369,6 +1369,7 @@
     let pendingChopVictimId = null;
     let pendingChopWinnerId = null;
     let wonWithThreeSpades = false;
+    let lastWinnerId = null;
 
     const TURN_LIMIT_SECONDS = 45;
     let viewIndex = 0, currentTurn = 0, tableCombo = null, lastPlayerId = null;
@@ -1466,6 +1467,7 @@
       matchNumber = 1;
       matchHistory = [];
       sessionOver = false;
+      lastWinnerId = null;
       document.getElementById('resultOverlay').classList.remove('show');
       startNewGame();
     }
@@ -1545,11 +1547,21 @@
         p.matchChopPenalty = 0;
         p.matchChopLogs = [];
       });
-      let minIdx = 0, minP = 999;
-      players.forEach((p, i) => {
-        if (cardPower(p.hand[0]) < minP) { minP = cardPower(p.hand[0]); minIdx = i; }
-      });
-      currentTurn = minIdx;
+      let startIdx = -1;
+      if (lastWinnerId) {
+        startIdx = players.findIndex(p => p.id === lastWinnerId);
+      }
+      if (startIdx >= 0) {
+        currentTurn = startIdx;
+        showToast(`🏆 ${players[startIdx].name} thắng ván trước — đánh đầu tiên!`);
+      } else {
+        // Ván đầu tiên của chầu: người có lá nhỏ nhất (ưu tiên 3♠) đánh trước
+        let minIdx = 0, minP = 999;
+        players.forEach((p, i) => {
+          if (cardPower(p.hand[0]) < minP) { minP = cardPower(p.hand[0]); minIdx = i; }
+        });
+        currentTurn = minIdx;
+      }
       tableCombo = null;
       lastPlayerId = null;
       roundHistory = [];
@@ -1705,6 +1717,7 @@
       flushPendingChop();
 
       const winnerId = rankings[0];
+      lastWinnerId = winnerId;
       const entries = {};
       const mult = wonWithThreeSpades ? 2 : 1;
 

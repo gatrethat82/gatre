@@ -45,6 +45,7 @@ class TienLenGameEngine {
   bool isFirstGame = true;
   bool isPlaying = false;
   String? lastSpecialEffect;
+  String? lastWinnerId;
 
   TienLenGameEngine({
     required this.players,
@@ -71,8 +72,9 @@ class TienLenGameEngine {
     lastSpecialEffect = null;
     isPlaying = true;
 
-    if (isFirstGame || previousWinnerId == null) {
-      // Tìm người có lá nhỏ nhất (ưu tiên 3♠)
+    final effectiveWinnerId = previousWinnerId ?? lastWinnerId;
+    if (isFirstGame || effectiveWinnerId == null) {
+      // Ván đầu tiên: người có lá nhỏ nhất (ưu tiên 3♠) đánh trước
       var minIdx = 0;
       var minPower = 999;
       for (var i = 0; i < players.length; i++) {
@@ -83,7 +85,7 @@ class TienLenGameEngine {
       }
       currentTurnIndex = minIdx;
     } else {
-      final idx = players.indexWhere((p) => p.id == previousWinnerId);
+      final idx = players.indexWhere((p) => p.id == effectiveWinnerId);
       currentTurnIndex = idx >= 0 ? idx : 0;
     }
   }
@@ -203,6 +205,9 @@ class TienLenGameEngine {
     if (remaining.length <= 1) {
       if (remaining.length == 1) {
         rankings.add(remaining.first.id);
+      }
+      if (rankings.isNotEmpty) {
+        lastWinnerId = rankings.first;
       }
       isPlaying = false;
       isFirstGame = false;
