@@ -116,10 +116,6 @@ class BleGattServerPlugin(
         rxUuid = UUID.fromString(rxUuidStr)
         txUuid = UUID.fromString(txUuidStr)
 
-        try {
-            adapter.name = roomName.take(20)
-        } catch (_: Exception) {}
-
         gattServer = bluetoothManager?.openGattServer(context, gattCallback)
         if (gattServer == null) {
             result.error("GATT_INIT_FAILED", "Không khởi tạo được BluetoothGattServer", null)
@@ -165,14 +161,22 @@ class BleGattServerPlugin(
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .build()
 
-        // Tách Service UUID (advData) và Device Name (scanResponse) để không vượt quá 31 bytes BLE
+        // advData: chỉ chứa Service UUID (21 bytes, luôn < 31 bytes)
         val advData = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
             .addServiceUuid(ParcelUuid(serviceUuid))
             .build()
 
+        // scanResponse: truyền tên phòng ngắn gọn qua ManufacturerData (<= 16 bytes, không dùng tên máy Samsung)
+        val safeRoomBytes = roomName
+            .replace(Regex("[^A-Za-z0-9\\-_]"), "")
+            .take(12)
+            .toByteArray(Charsets.UTF_8)
         val scanResponse = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
+            .setIncludeDeviceName(false)
+            .setIncludeTxPowerLevel(false)
+            .addManufacturerData(0x1305, safeRoomBytes)
             .build()
 
         advertiser?.startAdvertising(settings, advData, scanResponse, advertiseCallback)

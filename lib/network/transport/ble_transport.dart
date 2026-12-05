@@ -92,15 +92,21 @@ class BleTransport implements BluetoothTransportService {
 
     _scanSub = FlutterBluePlus.scanResults.listen((results) {
       for (final r in results) {
-        final name = r.advertisementData.advName.isNotEmpty
-            ? r.advertisementData.advName
-            : r.device.platformName;
-        if (name.startsWith('TLMN-') ||
-            r.advertisementData.serviceUuids.any(
-              (u) =>
-                  u.toString().toLowerCase() ==
-                  BluetoothTransportService.gameServiceUuid,
-            )) {
+        String name = r.advertisementData.advName;
+        final mData = r.advertisementData.manufacturerData[0x1305];
+        if (mData != null && mData.isNotEmpty) {
+          try {
+            name = String.fromCharCodes(mData);
+          } catch (_) {}
+        }
+        if (name.isEmpty) name = r.device.platformName;
+
+        final hasGameUuid = r.advertisementData.serviceUuids.any(
+          (u) =>
+              u.toString().toLowerCase() ==
+              BluetoothTransportService.gameServiceUuid,
+        );
+        if (hasGameUuid || name.startsWith('TLMN-') || mData != null) {
           _foundRooms[r.device.remoteId.str] = DiscoveredRoom(
             deviceId: r.device.remoteId.str,
             roomName: name.isNotEmpty ? name : 'Phòng Tiến Lên',
