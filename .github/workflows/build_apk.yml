@@ -1,0 +1,45 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cài đặt Flutter SDK (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Khởi tạo khung Android chuẩn theo Flutter SDK
+        run: flutter create . --platforms=android --org com.tienlen --project-name tien_len_bluetooth
+
+      - name: Tích hợp Native BLE GATT Server & Quyền Bluetooth
+        run: dart run scripts/configure_android.dart
+
+      - name: Tải thư viện Dart/Flutter
+        run: flutter pub get
+
+      - name: Biên dịch file cài đặt APK (Release)
+        run: flutter build apk --release
+
+      - name: Xuất file APK để tải về điện thoại
+        uses: actions/upload-artifact@v4
+        with:
+          name: tien-len-bluetooth-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

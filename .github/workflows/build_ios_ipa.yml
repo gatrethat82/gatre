@@ -1,0 +1,58 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Flutter SDK (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Khởi tạo khung iOS chuẩn theo Flutter SDK
+        run: flutter create . --platforms=ios --org com.tienlen --project-name tien_len_bluetooth
+
+      - name: Tích hợp Native CoreBluetooth GATT Server & Info.plist
+        run: dart run scripts/configure_ios.dart
+
+      - name: Thêm BleGattServerPlugin.swift vào Xcode project (pbxproj)
+        run: |
+          ruby -e '
+            require "xcodeproj"
+            proj = Xcodeproj::Project.open("ios/Runner.xcodeproj")
+            target = proj.targets.find { |t| t.name == "Runner" }
+            group = proj.main_group.find_subpath("Runner", true)
+            file_ref = group.files.find { |f| f.path == "BleGattServerPlugin.swift" } || group.new_file("BleGattServerPlugin.swift")
+            target.source_build_phase.add_file_reference(file_ref) unless target.source_build_phase.files_references.include?(file_ref)
+            proj.save
+          '
+
+      - name: Tải thư viện Flutter & CocoaPods
+        run: flutter pub get
+
+      - name: Biên dịch iOS Release (No Codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Đóng gói thành file .ipa (Payload/Runner.app)
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -r TienLenBluetooth-unsigned.ipa Payload
+
+      - name: Xuất file .ipa để tải về cài lên iPhone
+        uses: actions/upload-artifact@v4
+        with:
+          name: tien-len-bluetooth-ios-ipa
+          path: build/ios/ipa/TienLenBluetooth-unsigned.ipa
+          retention-days: 30

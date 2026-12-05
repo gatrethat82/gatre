@@ -1,0 +1,23 @@
+name: tien_len_bluetooth
+description: Ứng dụng chơi Tiến Lên Miền Nam qua Bluetooth (2-4 người) bằng Flutter.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+  flutter_blue_plus: ^1.32.12
+  permission_handler: ^11.3.1
+  uuid: ^4.4.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
