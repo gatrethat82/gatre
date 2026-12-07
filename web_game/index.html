@@ -1284,11 +1284,7 @@
           label: titles[Math.min(4, nextLevel)]
         };
       }
-      // 3. Chặt Heo bằng Heo lớn hơn nếu đang trong chuỗi hoặc đôi 2 chặt đôi 2
-      if (isPair2 && cand.type === 'pair' && cand.high.r === 12) {
-        const nextLevel = Math.min(4, Math.max(1, currentChain + 1));
-        return { level: nextLevel, label: '💣 ĐÈ ĐÔI HEO!' };
-      }
+      // Lưu ý: 2 chồng 2 hoặc Đôi 2 chồng Đôi 2 KHÔNG tính là chặt (không cộng/trừ điểm nếu không bị hàng chặt)
       return null;
     }
 
@@ -1593,6 +1589,7 @@
     let scoreTab = 'match';
     let sessionOver = false;
     let pendingChopPoints = 0;
+    let roundTwoStackPoints = 0; // Tích lũy điểm các lá 2 / đôi 2 chồng nhau trong vòng (chỉ tính khi bị hàng chặt)
     let pendingChopVictimId = null;
     let pendingChopWinnerId = null;
     let wonWithThreeSpades = false;
@@ -1830,6 +1827,7 @@
       rankings = [];
       chopChainLevel = 0;
       pendingChopPoints = 0;
+      roundTwoStackPoints = 0;
       pendingChopVictimId = null;
       pendingChopWinnerId = null;
       wonWithThreeSpades = false;
@@ -2019,14 +2017,24 @@
       const chop = detectChopEvent(combo, tableCombo, chopChainLevel);
       if (chop) {
         chopChainLevel = chop.level;
-        const addedPts = getComboPenaltyValue(tableCombo);
-        pendingChopPoints += addedPts;
+        if (pendingChopPoints === 0) {
+          // Lần chặt đầu tiên trong vòng: cộng dồn toàn bộ các lá 2 đã chồng từ đầu vòng
+          pendingChopPoints = roundTwoStackPoints > 0
+            ? roundTwoStackPoints
+            : getComboPenaltyValue(tableCombo);
+        } else {
+          // Đã bị chặt trước đó, giờ chồng hàng lên hàng: cộng dồn thêm giá trị hàng vừa bị chặt
+          pendingChopPoints += getComboPenaltyValue(tableCombo);
+        }
         pendingChopVictimId = lastPlayerId;
         pendingChopWinnerId = p.id;
         const labelWithPts = pendingChopPoints > 0
           ? `${chop.label} (±${pendingChopPoints}đ)`
           : chop.label;
         triggerBombEffect(chop.level, labelWithPts);
+      } else if ((combo.type === 'single' || combo.type === 'pair') && combo.high.r === 12) {
+        // 2 chồng 2: không cộng/trừ điểm ngay, chỉ tích lũy ngầm để cộng dồn nếu bị 3/4 đôi thông hoặc tứ quý chặt
+        roundTwoStackPoints += getComboPenaltyValue(combo);
       }
       const removeSet = new Set(cards.map(cardId));
       p.hand = p.hand.filter(c => !removeSet.has(cardId(c)));
@@ -2072,6 +2080,7 @@
           lastPlayerId = null;
           roundHistory = [];
           chopChainLevel = 0;
+          roundTwoStackPoints = 0;
           players.forEach(p => { p.passed = false; });
           if (!cand.finished) { currentTurn = next; break; }
         }
