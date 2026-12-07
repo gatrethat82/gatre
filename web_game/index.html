@@ -522,6 +522,44 @@
       100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.15); }
     }
 
+    /* Hiệu ứng MẶT CƯỜI TO khi đánh 1 mình lá 3♠ cuối cùng (Đút 3 bích x2) */
+    .smiley-fx {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      font-size: clamp(110px, 30vmin, 220px);
+      line-height: 1;
+      filter: drop-shadow(0 0 28px rgba(255, 234, 0, 0.95)) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.75));
+      pointer-events: none;
+      z-index: 55;
+      opacity: 0;
+    }
+    .smiley-fx.show {
+      animation: smileyPop 2.4s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
+    }
+    @keyframes smileyPop {
+      0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.15) rotate(-25deg); }
+      18%  { opacity: 1; transform: translate(-50%, -50%) scale(1.22) rotate(12deg); }
+      34%  { opacity: 1; transform: translate(-50%, -50%) scale(0.95) rotate(-10deg); }
+      52%  { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(8deg); }
+      72%  { opacity: 1; transform: translate(-50%, -50%) scale(1.0) rotate(-4deg); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.45) rotate(0deg); }
+    }
+    .emoji-rain {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      font-size: clamp(24px, 5.5vmin, 42px);
+      pointer-events: none;
+      z-index: 54;
+      animation: emojiBurst var(--edur, 1.4s) ease-out forwards;
+    }
+    @keyframes emojiBurst {
+      0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.4) rotate(0deg); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--edx)), calc(-50% + var(--edy))) scale(1.25) rotate(var(--erot)); }
+    }
+
     /* Rung màn hình tăng dần 4 cấp độ */
     .shake-lv1 { animation: shake1 0.38s ease-out; }
     .shake-lv2 { animation: shake2 0.52s ease-out; }
@@ -1069,6 +1107,7 @@
         <div class="shockwave" id="shockwave2"></div>
         <svg class="crack-svg" id="crackSvg" viewBox="0 0 1000 562" preserveAspectRatio="none"></svg>
         <div id="sparkContainer"></div>
+        <div class="smiley-fx" id="smileyFx">😂</div>
       </div>
 
       <!-- 4 vị trí ghế -->
@@ -1691,6 +1730,7 @@
     }
 
     function addFourthBluetoothPlayer() {
+      if (netMode !== 'offline') { showToast('Đang chơi Online — mời bạn bè qua mã phòng!'); return; }
       if (players.length >= 4) { showToast('Phòng đã đủ tối đa 4 người!'); return; }
       players.push({ id: 'p4', name: 'Minh', avatar: '🧑‍💻', score: 0, hand: [], passed: false, finished: false, chat: '', matchChopPenalty: 0, matchChopLogs: [] });
       document.getElementById('btCount').textContent = players.length;
@@ -1700,6 +1740,7 @@
     }
 
     function toggleAutoPeers() {
+      if (netMode !== 'offline') { showToast('Chế độ Online luôn tắt tự đánh!'); return; }
       autoPeers = !autoPeers;
       const btn = document.getElementById('btnAutoPeer');
       btn.textContent = `🤖 Máy khác tự đánh: ${autoPeers ? 'BẬT' : 'TẮT'}`;
@@ -1708,6 +1749,7 @@
     }
 
     function switchPerspective() {
+      if (netMode !== 'offline') { showToast('🔒 Chế độ Online khóa góc nhìn để không nhìn thấy bài nhau!'); return; }
       viewIndex = (viewIndex + 1) % players.length;
       selectedIds.clear();
       hintCursor = 0;
@@ -1796,10 +1838,68 @@
       box.classList.add('show');
     }
 
+    // Hiệu ứng MẶT CƯỜI TO + mưa emoji trêu khi đánh 1 mình lá 3♠ cuối cùng
+    function playLaughChime() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [523, 659, 784, 1046, 880, 1046].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          gain.gain.setValueAtTime(0.18, now + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.16);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now + i * 0.09);
+          osc.stop(now + i * 0.09 + 0.17);
+        });
+      } catch (_) {}
+    }
+
+    function triggerThreeSpadesSmileyFx(fromRemote = false) {
+      playLaughChime();
+      navigator.vibrate?.([100, 50, 100, 50, 180]);
+      const el = document.getElementById('smileyFx');
+      if (el) {
+        el.textContent = '🤣';
+        el.classList.remove('show');
+        void el.offsetWidth;
+        el.classList.add('show');
+      }
+      const sparks = document.getElementById('sparkContainer');
+      if (sparks) {
+        sparks.innerHTML = '';
+        const icons = ['😂', '🤣', '😜', '♠️', '💸'];
+        for (let i = 0; i < 24; i++) {
+          const node = document.createElement('div');
+          node.className = 'emoji-rain';
+          node.textContent = icons[i % icons.length];
+          const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
+          const dist = 110 + Math.random() * 220;
+          node.style.setProperty('--edx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--edy', `${(Math.sin(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--erot', `${Math.round((Math.random() - 0.5) * 360)}deg`);
+          node.style.setProperty('--edur', `${(1.1 + Math.random() * 0.7).toFixed(2)}s`);
+          sparks.appendChild(node);
+        }
+      }
+      showSpecial('🤣 ĐÚT 3 BÍCH! ĐỐI PHƯƠNG ×2 ĐIỂM! 😂', 3);
+      if (netMode === 'host' && !fromRemote) {
+        Object.values(clientConns).forEach(c => {
+          if (c.open) c.send({ type: 'SMILEY_FX' });
+        });
+      }
+    }
+
     function resetTurnTimer() {
       clearInterval(timerHandle);
       turnSeconds = TURN_LIMIT_SECONDS;
       updateUrgentTimerUI();
+      if (netMode === 'client') return; // Client nhận đồng bộ giờ từ Host, không tự chạy timer đánh nhầm
       timerHandle = setInterval(() => {
         if (rankings.length >= 1) { updateUrgentTimerUI(); return; }
         turnSeconds--;
@@ -1807,16 +1907,28 @@
           updateUrgentTimerUI();
           if (tableCombo) executePass(currentTurn);
           else executePlay(currentTurn, [players[currentTurn].hand[0]]);
+          if (netMode === 'host') broadcastOnlineState();
         } else {
           document.querySelectorAll('.turn-timer').forEach(el => { el.textContent = turnSeconds; });
           updateUrgentTimerUI();
           if (turnSeconds <= 10) playTickWarning(turnSeconds);
+          if (netMode === 'host') {
+            Object.values(clientConns).forEach(c => {
+              if (c.open) c.send({ type: 'TICK', turnSeconds });
+            });
+          }
         }
       }, 1000);
     }
 
     function executePlay(playerIdx, cards) {
+      if (playerIdx !== currentTurn) return false;
       const p = players[playerIdx];
+      if (!p || !cards || cards.length === 0) return false;
+      // Đảm bảo người chơi thực sự giữ tất cả các lá bài muốn đánh
+      const handIds = new Set(p.hand.map(cardId));
+      if (cards.some(c => !handIds.has(cardId(c)))) return false;
+
       const combo = detectCombo(cards);
       if (!combo || !canBeat(combo, tableCombo)) return false;
       const chop = detectChopEvent(combo, tableCombo, chopChainLevel);
@@ -1836,13 +1948,15 @@
       tableCombo = combo;
       lastPlayerId = p.id;
       roundHistory.push(combo);
-      selectedIds.clear();
-      hintCursor = 0;
+      if (playerIdx === viewIndex) {
+        selectedIds.clear();
+        hintCursor = 0;
+      }
       if (p.hand.length === 0) {
         p.finished = true;
-        if (rankings.length === 0 && combo.type === 'single' && combo.cards[0].r === 0 && combo.cards[0].s === 0) {
+        if (rankings.length === 0 && combo.type === 'single' && combo.cards.length === 1 && combo.cards[0].r === 0 && combo.cards[0].s === 0) {
           wonWithThreeSpades = true;
-          triggerBombEffect(3, '♠️ ĐÚT 3 BÍCH! ĐỐI PHƯƠNG ×2 ĐIỂM!');
+          triggerThreeSpadesSmileyFx(false);
         }
         rankings.push(p.id);
         if (checkGameOver()) return true;
@@ -1852,10 +1966,12 @@
     }
 
     function executePass(playerIdx) {
-      if (!tableCombo) return false;
+      if (playerIdx !== currentTurn || !tableCombo) return false;
       players[playerIdx].passed = true;
-      selectedIds.clear();
-      hintCursor = 0;
+      if (playerIdx === viewIndex) {
+        selectedIds.clear();
+        hintCursor = 0;
+      }
       advanceTurn();
       return true;
     }
@@ -1877,7 +1993,12 @@
         if (!cand.finished && !cand.passed) { currentTurn = next; break; }
         next = (next + 1) % players.length;
       }
-      if (!autoPeers) viewIndex = currentTurn;
+      // CHỈ tự xoay góc nhìn khi đang ở chế độ test Offline 1 máy (tuyệt đối KHÔNG xoay khi chơi Online!)
+      if (netMode === 'offline' && !autoPeers) {
+        viewIndex = currentTurn;
+      } else if (netMode === 'host') {
+        viewIndex = 0;
+      }
       resetTurnTimer();
       render();
       schedulePeerMoveIfNeeded();
@@ -1885,7 +2006,7 @@
 
     function schedulePeerMoveIfNeeded() {
       clearTimeout(autoMoveHandle);
-      if (!autoPeers || rankings.length >= 1 || currentTurn === viewIndex) return;
+      if (netMode !== 'offline' || !autoPeers || rankings.length >= 1 || currentTurn === viewIndex) return;
       autoMoveHandle = setTimeout(() => {
         const p = players[currentTurn];
         const moves = findValidMoves(p.hand, tableCombo);
@@ -2552,6 +2673,17 @@
       }
       if (msg.type === 'BOMB_FX') {
         triggerBombEffect(msg.level, msg.label, true);
+        return;
+      }
+      if (msg.type === 'SMILEY_FX') {
+        triggerThreeSpadesSmileyFx(true);
+        return;
+      }
+      if (msg.type === 'TICK') {
+        turnSeconds = msg.turnSeconds;
+        document.querySelectorAll('.turn-timer').forEach(el => { el.textContent = turnSeconds; });
+        updateUrgentTimerUI();
+        if (turnSeconds <= 10 && turnSeconds > 0) playTickWarning(turnSeconds);
         return;
       }
       if (msg.type === 'SYNC') {
