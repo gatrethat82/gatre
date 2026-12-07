@@ -25,8 +25,8 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Khởi tạo khung Android chuẩn theo Flutter SDK
-        run: flutter create . --platforms=android --org com.tienlen --project-name tien_len_bluetooth
+      - name: Khởi tạo khung Android & iOS chuẩn theo Flutter SDK
+        run: flutter create . --platforms=android,ios --org com.tienlen --project-name tien_len_bluetooth
 
       - name: Tích hợp Native BLE GATT Server & Quyền Bluetooth
         run: dart run scripts/configure_android.dart

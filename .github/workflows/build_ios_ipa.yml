@@ -19,8 +19,8 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Khởi tạo khung iOS chuẩn theo Flutter SDK
-        run: flutter create . --platforms=ios --org com.tienlen --project-name tien_len_bluetooth
+      - name: Khởi tạo khung Android & iOS chuẩn theo Flutter SDK
+        run: flutter create . --platforms=android,ios --org com.tienlen --project-name tien_len_bluetooth
 
       - name: Tải thư viện Flutter & sinh Podfile
         run: flutter pub get
