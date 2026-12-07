@@ -65,6 +65,9 @@ class MainActivity : FlutterActivity() {
   final manifestFile = File('android/app/src/main/AndroidManifest.xml');
   var manifest = manifestFile.readAsStringSync();
   const permissionsBlock = '''
+    <!-- Quyền Internet để chơi Online 2-4 người qua mã phòng -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Quyền Bluetooth BLE cho Android <= 11 -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -76,7 +79,7 @@ class MainActivity : FlutterActivity() {
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 ''';
 
-  if (!manifest.contains('BLUETOOTH_ADVERTISE')) {
+  if (!manifest.contains('android.permission.INTERNET')) {
     manifest = manifest.replaceFirst(
       '<application',
       '$permissionsBlock\n    <application',

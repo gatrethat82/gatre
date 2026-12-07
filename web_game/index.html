@@ -2581,6 +2581,38 @@
       document.getElementById('btCount').textContent = players.length;
     }
 
+    // Cấu hình ICE (STUN + TURN Relay miễn phí) để xuyên NAT trên 4G/5G/Wi-Fi giữa iPhone & Android
+    const PEER_CONFIG = {
+      debug: 1,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          {
+            urls: 'turn:openrelay.metered.ca:80',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          }
+        ]
+      }
+    };
+
+    function safeSend(conn, data) {
+      if (!conn) return;
+      try { conn.send(data); } catch (_) {}
+    }
+
     function createOnlineRoom() {
       if (typeof Peer === 'undefined') {
         setLobbyStatus('❌ Không tải được thư viện PeerJS (cần kết nối mạng).');
@@ -2592,7 +2624,7 @@
       setLobbyStatus(`⏳ Đang tạo phòng Online ${currentRoomCode}...`);
       if (peerObj) { try { peerObj.destroy(); } catch (_) {} }
 
-      peerObj = new Peer(peerId);
+      peerObj = new Peer(peerId, PEER_CONFIG);
       peerObj.on('open', () => {
         netMode = 'host';
         autoPeers = false;
@@ -2633,7 +2665,10 @@
     }
 
     function copyInviteLink() {
-      const base = `${window.location.origin}${window.location.pathname}`;
+      const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      const base = isHttp
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://gatrethat82.github.io/gatre/';
       const url = `${base}?room=${currentRoomCode}`;
       navigator.clipboard?.writeText(url).then(() => {
         setLobbyStatus(`📋 Đã copy link mời: ${url}`);
@@ -2643,6 +2678,7 @@
       });
     }
 
+    let joinTimeoutHandle = null;
     function joinOnlineRoom() {
       if (typeof Peer === 'undefined') {
         setLobbyStatus('❌ Không tải được thư viện PeerJS.');
@@ -2656,29 +2692,48 @@
       const prof = getMyProfile();
       currentRoomCode = code;
       myPlayerId = 'p_' + Math.random().toString(36).slice(2, 8);
-      setLobbyStatus(`⏳ Đang kết nối tới phòng ${code}...`);
+      setLobbyStatus(`⏳ Đang kết nối tới phòng ${code} (xuyên NAT/4G)...`);
+      clearTimeout(joinTimeoutHandle);
       if (peerObj) { try { peerObj.destroy(); } catch (_) {} }
 
-      peerObj = new Peer();
+      peerObj = new Peer(PEER_CONFIG);
       peerObj.on('open', () => {
-        hostConn = peerObj.connect(`tlmn-gatre-${code}`, { reliable: true, metadata: { playerId: myPlayerId } });
+        hostConn = peerObj.connect(`tlmn-gatre-${code}`, {
+          reliable: true,
+          serialization: 'json',
+          metadata: { playerId: myPlayerId }
+        });
+
+        joinTimeoutHandle = setTimeout(() => {
+          if (netMode !== 'client') {
+            setLobbyStatus(`⚠️ Kết nối tới phòng ${code} quá lâu. Hãy kiểm tra máy Chủ còn mở phòng không rồi bấm "Vào phòng" lại!`);
+          }
+        }, 12000);
+
         hostConn.on('open', () => {
+          clearTimeout(joinTimeoutHandle);
           netMode = 'client';
           autoPeers = false;
           document.getElementById('roomCodeLabel').textContent = code;
           document.getElementById('netModeLabel').textContent = 'Online';
           document.getElementById('hostRoomBox').style.display = 'none';
           document.getElementById('clientWaitBox').style.display = 'flex';
-          hostConn.send({ type: 'JOIN', playerId: myPlayerId, name: prof.name, avatar: prof.avatar });
+          safeSend(hostConn, { type: 'JOIN', playerId: myPlayerId, name: prof.name, avatar: prof.avatar });
           setLobbyStatus(`✅ Đã vào phòng ${code}! Đang chờ Host bấm Bắt đầu ván...`);
         });
         hostConn.on('data', handleClientIncoming);
+        hostConn.on('error', (err) => {
+          clearTimeout(joinTimeoutHandle);
+          setLobbyStatus(`❌ Lỗi kênh kết nối tới Host: ${err.type || err.message}`);
+        });
         hostConn.on('close', () => {
+          clearTimeout(joinTimeoutHandle);
           showToast('❌ Đã mất kết nối với máy Host!');
           openLobby();
         });
       });
       peerObj.on('error', (err) => {
+        clearTimeout(joinTimeoutHandle);
         setLobbyStatus(`❌ Không tìm thấy phòng ${code} (${err.type || 'lỗi mạng'}).`);
       });
     }
@@ -2686,7 +2741,10 @@
     function handleHostIncoming(conn, msg) {
       if (!msg || !msg.type) return;
       if (msg.type === 'JOIN') {
-        if (players.length >= 4) { conn.send({ type: 'REJECT', reason: 'Phòng đã đủ 4 người!' }); return; }
+        if (players.length >= 4 && !players.some(p => p.id === msg.playerId)) {
+          safeSend(conn, { type: 'REJECT', reason: 'Phòng đã đủ 4 người!' });
+          return;
+        }
         conn.metadata = { playerId: msg.playerId };
         clientConns[msg.playerId] = conn;
         if (!players.some(p => p.id === msg.playerId)) {
@@ -2697,6 +2755,12 @@
         }
         renderLobbyPlayers();
         broadcastRoomPlayers();
+        // Nếu ván đã bắt đầu, đồng bộ ngay trạng thái bàn cho máy vừa vào
+        if (!document.getElementById('lobbyOverlay').classList.contains('hidden')) {
+          showToast(`🔵 ${msg.name} vừa vào phòng (${players.length}/4)!`);
+        } else {
+          broadcastOnlineState();
+        }
         return;
       }
 
@@ -2719,9 +2783,7 @@
 
     function broadcastRoomPlayers() {
       const summary = players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, score: p.score }));
-      Object.values(clientConns).forEach(c => {
-        if (c.open) c.send({ type: 'LOBBY_UPDATE', players: summary });
-      });
+      Object.values(clientConns).forEach(c => safeSend(c, { type: 'LOBBY_UPDATE', players: summary }));
     }
 
     function startOnlineMatch() {
@@ -2739,9 +2801,8 @@
         cardCount: p.hand.length, passed: p.passed, finished: p.finished, chat: p.chat
       }));
       Object.entries(clientConns).forEach(([pid, conn]) => {
-        if (!conn.open) return;
         const pObj = players.find(x => x.id === pid);
-        conn.send({
+        safeSend(conn, {
           type: 'SYNC',
           myHand: pObj ? pObj.hand : [],
           players: publicPlayers,

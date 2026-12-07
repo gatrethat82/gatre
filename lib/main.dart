@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'domain/engine/deck.dart';
-import 'domain/engine/game_engine.dart';
-import 'domain/engine/move_validator.dart';
-import 'domain/models/card.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'presentation/screens/bluetooth_lobby_screen.dart';
 
 void main() {
@@ -12,207 +9,112 @@ void main() {
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
-  runApp(const TienLenBluetoothApp());
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  runApp(const TienLenApp());
 }
 
-class TienLenBluetoothApp extends StatelessWidget {
-  const TienLenBluetoothApp({super.key});
+class TienLenApp extends StatelessWidget {
+  const TienLenApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Tiến Lên Bluetooth',
+      title: 'Tiến Lên Miền Nam',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark(useMaterial3: true),
-      home: Builder(
-        builder: (context) => BluetoothLobbyScreen(
-          onOpenDemoTable: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const GameTableScreen()),
-          ),
-        ),
-      ),
+      home: const ModeSelectorHome(),
     );
   }
 }
 
-class GameTableScreen extends StatefulWidget {
-  const GameTableScreen({super.key});
-
-  @override
-  State<GameTableScreen> createState() => _GameTableScreenState();
-}
-
-class _GameTableScreenState extends State<GameTableScreen> {
-  late TienLenGameEngine engine;
-  final Set<PlayingCard> selectedCards = {};
-  int hintIndex = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    engine = TienLenGameEngine(
-      players: [
-        PlayerSeat(id: 'p1', name: 'Player', score: 50000),
-        PlayerSeat(id: 'p2', name: 'Huế', score: 292000),
-        PlayerSeat(id: 'p3', name: 'Thôi', score: 352000),
-      ],
-      betAmount: 2000,
-    )..startNewGame();
-  }
-
-  bool get _canPlaySelected {
-    final combo = ComboDetector.detect(selectedCards.toList());
-    if (combo == null) return false;
-    return MoveValidator.canBeat(
-      candidate: combo,
-      currentTableCombo: engine.currentTableCombo,
-    );
-  }
-
-  void _onHint() {
-    final hints = HintSolver.findValidMoves(
-      hand: engine.currentPlayer.hand,
-      tableCombo: engine.currentTableCombo,
-    );
-    if (hints.isEmpty) return;
-    setState(() {
-      selectedCards
-        ..clear()
-        ..addAll(hints[hintIndex % hints.length]);
-      hintIndex++;
-    });
-  }
-
-  void _onPlay() {
-    final err = engine.playCards(engine.currentPlayer.id, selectedCards.toList());
-    if (err == null) {
-      setState(() {
-        selectedCards.clear();
-        hintIndex = 0;
-      });
-    }
-  }
-
-  void _onPass() {
-    final err = engine.passTurn(engine.currentPlayer.id);
-    if (err == null) {
-      setState(() {
-        selectedCards.clear();
-        hintIndex = 0;
-      });
-    }
-  }
+/// Màn hình chính cho phép chọn:
+/// 1. Chơi Online / 1 mình (Web Game đầy đủ hiệu ứng Bom, 3♠ x2, Tới trắng, 100đ)
+/// 2. Chơi Offline qua Bluetooth BLE (2-4 máy không cần Internet)
+class ModeSelectorHome extends StatelessWidget {
+  const ModeSelectorHome({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final me = engine.players.first;
-    final isMyTurn = engine.currentPlayer.id == me.id;
-
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: RadialGradient(
             center: Alignment.center,
-            radius: 0.9,
-            colors: [Color(0xFF237A4B), Color(0xFF0E472A), Color(0xFF072918)],
+            radius: 1.0,
+            colors: [Color(0xFF1F6E43), Color(0xFF0A381F), Color(0xFF041C0F)],
           ),
         ),
         child: SafeArea(
-          child: Stack(
-            children: [
-              // Góc trên trái: Thông tin phòng
-              Positioned(
-                top: 12,
-                left: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black38,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFD4AF37)),
-                  ),
-                  child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Phòng : 131305', style: TextStyle(color: Color(0xFFFFE082), fontSize: 12)),
-                      Text('Cược : 2.000', style: TextStyle(color: Color(0xFFFFE082), fontSize: 12)),
-                    ],
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '🃏 TIẾN LÊN MIỀN NAM',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFFFFE082),
+                    letterSpacing: 1.2,
                   ),
                 ),
-              ),
-              // Giữa bàn: Bài vừa đánh
-              Center(
-                child: engine.currentTableCombo == null
-                    ? const Text('Vòng mới — Đánh bài!', style: TextStyle(color: Colors.white54))
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: engine.currentTableCombo!.cards
-                            .map((c) => _MiniCardWidget(card: c))
-                            .toList(),
-                      ),
-              ),
-              // Dưới cùng: Nút hành động + Bài trên tay
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 10,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                const SizedBox(height: 8),
+                const Text(
+                  'Hỗ trợ 2–4 người chơi • Online (Wi-Fi/4G) & Offline (Bluetooth BLE)',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton(
-                          onPressed: isMyTurn && engine.currentTableCombo != null ? _onPass : null,
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFC62828)),
-                          child: const Text('BỎ LƯỢT', style: TextStyle(color: Colors.white)),
+                    ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const WebGameShellScreen()),
+                      ),
+                      icon: const Icon(Icons.public, size: 22),
+                      label: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                        child: Text(
+                          'Chơi Online / 1 mình',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: isMyTurn ? _onHint : null,
-                          child: const Text('GỢI Ý'),
-                        ),
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: isMyTurn && _canPlaySelected ? _onPlay : null,
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2E7D32)),
-                          child: const Text('ĐÁNH BÀI', style: TextStyle(color: Colors.white)),
-                        ),
-                      ],
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2E7D32),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 92,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        shrinkWrap: true,
-                        children: me.hand.map((card) {
-                          final isSelected = selectedCards.contains(card);
-                          return GestureDetector(
-                            onTap: () => setState(() {
-                              if (isSelected) {
-                                selectedCards.remove(card);
-                              } else {
-                                selectedCards.add(card);
-                              }
-                            }),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 120),
-                              margin: EdgeInsets.only(
-                                right: 4,
-                                top: isSelected ? 0 : 14,
-                                bottom: isSelected ? 14 : 0,
-                              ),
-                              child: _MiniCardWidget(card: card, large: true),
+                    ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => BluetoothLobbyScreen(
+                            onOpenDemoTable: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const WebGameShellScreen()),
                             ),
-                          );
-                        }).toList(),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.bluetooth, size: 22),
+                      label: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                        child: Text(
+                          'Chơi Offline qua Bluetooth',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1565C0),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -220,31 +122,44 @@ class _GameTableScreenState extends State<GameTableScreen> {
   }
 }
 
-class _MiniCardWidget extends StatelessWidget {
-  final PlayingCard card;
-  final bool large;
+class WebGameShellScreen extends StatefulWidget {
+  const WebGameShellScreen({super.key});
 
-  const _MiniCardWidget({required this.card, this.large = false});
+  @override
+  State<WebGameShellScreen> createState() => _WebGameShellScreenState();
+}
+
+class _WebGameShellScreenState extends State<WebGameShellScreen> {
+  late final WebViewController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF061B10))
+      ..loadFlutterAsset('web_game/index.html');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final color = card.suit.isRed ? const Color(0xFFD32F2F) : const Color(0xFF1A1A1A);
-    return Container(
-      width: large ? 54 : 44,
-      height: large ? 76 : 62,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.black26),
-        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 2))],
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: const Color(0xFF061B10),
+      body: Stack(
         children: [
-          Text(
-            '${card.rank.label}\n${card.suit.symbol}',
-            style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: large ? 13 : 11, height: 1.0),
+          WebViewWidget(controller: _controller),
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: Opacity(
+              opacity: 0.55,
+              child: IconButton(
+                tooltip: 'Về màn hình chọn Online / Bluetooth',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.arrow_back_ios_new, size: 16, color: Colors.white),
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+              ),
+            ),
           ),
         ],
       ),

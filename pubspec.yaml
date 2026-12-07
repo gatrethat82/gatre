@@ -13,6 +13,7 @@ dependencies:
   flutter_blue_plus: ^1.32.12
   permission_handler: ^11.3.1
   uuid: ^4.4.2
+  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:
@@ -21,3 +22,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - web_game/index.html
