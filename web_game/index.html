@@ -1190,7 +1190,7 @@
         <div class="result-card">
           <h2 id="scoreModalTitle">📊 BẢNG TÍNH ĐIỂM (MỤC TIÊU 100Đ)</h2>
           <div class="rule-note">
-            1 lá = <b>+1đ</b> • 2 đen = <b>±2đ</b> • 2 đỏ = <b>±4đ</b> • 3ĐT = <b>±6đ</b> • Tứ quý = <b>±8đ</b> • 4ĐT = <b>±10đ</b> • Chặt heo / thối hàng: <b>±đ</b> tương ứng • Đánh <b>3♠ cuối</b>: đối phương <b>×2 điểm</b>
+            1 lá = <b>+1đ</b> • 2 đen = <b>±2đ</b> • 2 đỏ = <b>±4đ</b> • 3ĐT = <b>±6đ</b> • Tứ quý = <b>±8đ</b> • 4ĐT = <b>±10đ</b> • Đánh <b>3♠ cuối</b>: <b>×2đ</b> • <b>Tới trắng</b> (4 con 2 / ≥5 đôi thông / 6 đôi): đối phương <b>+13đ</b>
           </div>
           <div class="score-tabs">
             <button class="score-tab active" id="tabMatch" onclick="switchScoreTab('match')">Chi tiết trận gần nhất</button>
@@ -1594,7 +1594,39 @@
     let pendingChopVictimId = null;
     let pendingChopWinnerId = null;
     let wonWithThreeSpades = false;
+    let instantWinReason = null;
     let lastWinnerId = null;
+
+    // Kiểm tra bài Tới Trắng ngay khi chia 13 lá: 4 con 2, >= 5 đôi thông, hoặc 6 đôi
+    function detectToiTrang(hand) {
+      if (!hand || hand.length < 13) return null;
+      const counts = new Array(13).fill(0);
+      hand.forEach(c => { counts[c.r]++; });
+
+      // 1. Tứ quý 2 (4 con 2)
+      if (counts[12] === 4) return 'Tứ quý 2';
+
+      // 2. 5 đôi thông trở lên (không chứa 2: rank 0..11)
+      let streak = 0, maxStreak = 0;
+      for (let r = 0; r < 12; r++) {
+        if (counts[r] >= 2) {
+          streak++;
+          if (streak > maxStreak) maxStreak = streak;
+        } else {
+          streak = 0;
+        }
+      }
+      if (maxStreak >= 5) return `${maxStreak} đôi thông`;
+
+      // 3. 6 đôi bất kỳ (1 tứ quý tính 2 đôi)
+      let totalPairs = 0;
+      for (let r = 0; r < 13; r++) {
+        totalPairs += Math.floor(counts[r] / 2);
+      }
+      if (totalPairs >= 6) return '6 đôi';
+
+      return null;
+    }
 
     const TURN_LIMIT_SECONDS = 45;
     let viewIndex = 0, currentTurn = 0, tableCombo = null, lastPlayerId = null;
@@ -1799,9 +1831,25 @@
       pendingChopVictimId = null;
       pendingChopWinnerId = null;
       wonWithThreeSpades = false;
+      instantWinReason = null;
       selectedIds.clear();
       hintCursor = 0;
       document.getElementById('matchNumLabel').textContent = matchNumber;
+
+      // Kiểm tra Tới Trắng ngay sau khi chia bài (ưu tiên từ người đánh đầu tiên theo vòng)
+      for (let step = 0; step < players.length; step++) {
+        const idx = (currentTurn + step) % players.length;
+        const reason = detectToiTrang(players[idx].hand);
+        if (reason) {
+          instantWinReason = reason;
+          players[idx].finished = true;
+          rankings.push(players[idx].id);
+          triggerToiTrangFx(players[idx].name, reason, false);
+          checkGameOver();
+          return;
+        }
+      }
+
       resetTurnTimer();
       render();
       schedulePeerMoveIfNeeded();
@@ -1891,6 +1939,41 @@
       if (netMode === 'host' && !fromRemote) {
         Object.values(clientConns).forEach(c => {
           if (c.open) c.send({ type: 'SMILEY_FX' });
+        });
+      }
+    }
+
+    function triggerToiTrangFx(winnerName, reason, fromRemote = false) {
+      playLaughChime();
+      navigator.vibrate?.([120, 60, 120, 60, 220]);
+      const el = document.getElementById('smileyFx');
+      if (el) {
+        el.textContent = '👑';
+        el.classList.remove('show');
+        void el.offsetWidth;
+        el.classList.add('show');
+      }
+      const sparks = document.getElementById('sparkContainer');
+      if (sparks) {
+        sparks.innerHTML = '';
+        const icons = ['👑', '✨', '🎉', '🃏', '🔥'];
+        for (let i = 0; i < 24; i++) {
+          const node = document.createElement('div');
+          node.className = 'emoji-rain';
+          node.textContent = icons[i % icons.length];
+          const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
+          const dist = 110 + Math.random() * 220;
+          node.style.setProperty('--edx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--edy', `${(Math.sin(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--erot', `${Math.round((Math.random() - 0.5) * 360)}deg`);
+          node.style.setProperty('--edur', `${(1.1 + Math.random() * 0.7).toFixed(2)}s`);
+          sparks.appendChild(node);
+        }
+      }
+      showSpecial(`👑 ${winnerName} TỚI TRẮNG (${reason})! ĐỐI PHƯƠNG +13Đ!`, 3);
+      if (netMode === 'host' && !fromRemote) {
+        Object.values(clientConns).forEach(c => {
+          if (c.open) c.send({ type: 'TOI_TRANG_FX', winnerName, reason });
         });
       }
     }
@@ -2026,51 +2109,65 @@
       const winnerId = rankings[0];
       lastWinnerId = winnerId;
       const entries = {};
-      const mult = wonWithThreeSpades ? 2 : 1;
 
-      // Tính trước tổng điểm thối 2 & thối hàng của tất cả đối thủ để trừ tương ứng cho người về Nhất
-      let totalThoiBonusForWinner = 0;
-      const handPenalties = {};
-      players.forEach(p => {
-        if (p.id !== winnerId) {
-          const hp = calculateHandPenalty(p.hand);
-          handPenalties[p.id] = hp;
-          totalThoiBonusForWinner += hp.extraPts * mult;
-        }
-      });
+      if (instantWinReason) {
+        // Luật Tới Trắng: người tới trắng 0đ, tất cả đối phương cộng nguyên bài 13 điểm
+        players.forEach(p => {
+          const isWinner = p.id === winnerId;
+          const matchPts = isWinner ? 0 : 13;
+          const detail = isWinner
+            ? `👑 Tới Trắng (${instantWinReason} • 0đ)`
+            : `Thua Tới Trắng — cộng nguyên bài (+13đ)`;
+          p.score += matchPts;
+          entries[p.id] = { pts: matchPts, detail, totalAfter: p.score };
+        });
+      } else {
+        const mult = wonWithThreeSpades ? 2 : 1;
 
-      players.forEach(p => {
-        const isWinner = p.id === winnerId;
-        let matchPts = 0;
-        let detailParts = [];
-
-        if (isWinner) {
-          detailParts.push(wonWithThreeSpades ? '🏆 Về Nhất (♠️ Đút 3♠ ×2!)' : '🏆 Về Nhất (0đ)');
-          if (totalThoiBonusForWinner > 0) {
-            matchPts -= totalThoiBonusForWinner;
-            detailParts.push(`Hưởng thối -${totalThoiBonusForWinner}đ`);
+        // Tính trước tổng điểm thối 2 & thối hàng của tất cả đối thủ để trừ tương ứng cho người về Nhất
+        let totalThoiBonusForWinner = 0;
+        const handPenalties = {};
+        players.forEach(p => {
+          if (p.id !== winnerId) {
+            const hp = calculateHandPenalty(p.hand);
+            handPenalties[p.id] = hp;
+            totalThoiBonusForWinner += hp.extraPts * mult;
           }
-        } else {
-          const hp = handPenalties[p.id];
-          matchPts += hp.total * mult;
-          detailParts.push(...hp.notes);
-          if (wonWithThreeSpades) {
-            detailParts.push('Bị đút 3♠ (×2)');
+        });
+
+        players.forEach(p => {
+          const isWinner = p.id === winnerId;
+          let matchPts = 0;
+          let detailParts = [];
+
+          if (isWinner) {
+            detailParts.push(wonWithThreeSpades ? '🏆 Về Nhất (♠️ Đút 3♠ ×2!)' : '🏆 Về Nhất (0đ)');
+            if (totalThoiBonusForWinner > 0) {
+              matchPts -= totalThoiBonusForWinner;
+              detailParts.push(`Hưởng thối -${totalThoiBonusForWinner}đ`);
+            }
+          } else {
+            const hp = handPenalties[p.id];
+            matchPts += hp.total * mult;
+            detailParts.push(...hp.notes);
+            if (wonWithThreeSpades) {
+              detailParts.push('Bị đút 3♠ (×2)');
+            }
           }
-        }
 
-        if (p.matchChopPenalty !== 0 || p.matchChopLogs.length > 0) {
-          matchPts += p.matchChopPenalty;
-          detailParts.push(...p.matchChopLogs);
-        }
+          if (p.matchChopPenalty !== 0 || p.matchChopLogs.length > 0) {
+            matchPts += p.matchChopPenalty;
+            detailParts.push(...p.matchChopLogs);
+          }
 
-        p.score += matchPts;
-        entries[p.id] = {
-          pts: matchPts,
-          detail: detailParts.join(', '),
-          totalAfter: p.score
-        };
-      });
+          p.score += matchPts;
+          entries[p.id] = {
+            pts: matchPts,
+            detail: detailParts.join(', '),
+            totalAfter: p.score
+          };
+        });
+      }
 
       matchHistory.push({
         matchNo: matchNumber,
@@ -2677,6 +2774,10 @@
       }
       if (msg.type === 'SMILEY_FX') {
         triggerThreeSpadesSmileyFx(true);
+        return;
+      }
+      if (msg.type === 'TOI_TRANG_FX') {
+        triggerToiTrangFx(msg.winnerName, msg.reason, true);
         return;
       }
       if (msg.type === 'TICK') {
