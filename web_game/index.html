@@ -1192,7 +1192,7 @@
         <div class="result-card">
           <h2 id="scoreModalTitle">📊 BẢNG TÍNH ĐIỂM (MỤC TIÊU 100Đ)</h2>
           <div class="rule-note">
-            1 lá = <b>+1đ</b> • 2 đen = <b>±2đ</b> • 2 đỏ = <b>±4đ</b> • 3ĐT = <b>±6đ</b> • Tứ quý = <b>±8đ</b> • 4ĐT = <b>±10đ</b> • Đánh <b>3♠ cuối</b>: <b>×2đ</b> • <b>Tới trắng</b> (4 con 2 / ≥5 đôi thông / 6 đôi): đối phương <b>+13đ</b>
+            1 lá = <b>+1đ</b> • Thối <b>3♠</b> = <b>±3đ</b> • 2 đen = <b>±2đ</b> • 2 đỏ = <b>±4đ</b> • 3ĐT = <b>±6đ</b> • Tứ quý = <b>±8đ</b> • 4ĐT = <b>±10đ</b> • Đánh <b>3♠ cuối</b>: <b>×2đ</b> • <b>Tới trắng</b>: <b>+13đ</b>
           </div>
           <div class="score-tabs">
             <button class="score-tab active" id="tabMatch" onclick="switchScoreTab('match')">Chi tiết trận gần nhất</button>
@@ -1675,6 +1675,13 @@
       const notes = [];
       if (cardsPts > 0) notes.push(`${cardsPts} lá (+${cardsPts}đ)`);
 
+      // Đếm thối 3 bích (+3đ)
+      const hasThoi3Spades = hand.some(c => c.r === 0 && c.s === 0);
+      if (hasThoi3Spades) {
+        extraPts += 3;
+        notes.push('Thối 3♠ (+3đ)');
+      }
+
       // Đếm thối 2 đen (+2đ/lá) và 2 đỏ (+4đ/lá)
       let black2 = 0, red2 = 0;
       hand.forEach(c => {
@@ -1715,7 +1722,7 @@
         }
       }
 
-      return { total: cardsPts + extraPts, cardsPts, extraPts, notes };
+      return { total: cardsPts + extraPts, cardsPts, extraPts, hasThoi3Spades, notes };
     }
 
     function resetFullSession() {
@@ -1978,6 +1985,61 @@
       }
     }
 
+    // Hiệu ứng MẶT KHÓC + lá 3♠ khi bị Thối 3 bích (+3đ / đối phương về nhất -3đ)
+    function playCryTone() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [440, 392, 349, 293].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.14);
+          gain.gain.setValueAtTime(0.18, now + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.22);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now + i * 0.14);
+          osc.stop(now + i * 0.14 + 0.24);
+        });
+      } catch (_) {}
+    }
+
+    function triggerThoiThreeSpadesCryFx(victimName, fromRemote = false) {
+      playCryTone();
+      navigator.vibrate?.([140, 60, 140]);
+      const el = document.getElementById('smileyFx');
+      if (el) {
+        el.innerHTML = '😭<span style="display:inline-block;margin-left:-12px;background:#fff;color:#111;font-size:0.34em;font-weight:900;padding:4px 8px;border-radius:8px;border:2px solid #222;vertical-align:bottom;box-shadow:0 4px 10px rgba(0,0,0,0.6);">3♠</span>';
+        el.classList.remove('show');
+        void el.offsetWidth;
+        el.classList.add('show');
+      }
+      const sparks = document.getElementById('sparkContainer');
+      if (sparks) {
+        sparks.innerHTML = '';
+        const icons = ['😭', '😢', '💧', '♠️', '💔'];
+        for (let i = 0; i < 24; i++) {
+          const node = document.createElement('div');
+          node.className = 'emoji-rain';
+          node.textContent = icons[i % icons.length];
+          const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
+          const dist = 110 + Math.random() * 220;
+          node.style.setProperty('--edx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--edy', `${(Math.sin(ang) * dist).toFixed(1)}px`);
+          node.style.setProperty('--erot', `${Math.round((Math.random() - 0.5) * 360)}deg`);
+          node.style.setProperty('--edur', `${(1.1 + Math.random() * 0.7).toFixed(2)}s`);
+          sparks.appendChild(node);
+        }
+      }
+      showSpecial(`😭 ${victimName} THỐI 3 BÍCH (3♠)! +3Đ | VỀ NHẤT -3Đ!`, 2);
+      if (netMode === 'host' && !fromRemote) {
+        Object.values(clientConns).forEach(c => safeSend(c, { type: 'THOI_3S_FX', victimName }));
+      }
+    }
+
     function resetTurnTimer() {
       clearInterval(timerHandle);
       turnSeconds = TURN_LIMIT_SECONDS;
@@ -2135,16 +2197,21 @@
       } else {
         const mult = wonWithThreeSpades ? 2 : 1;
 
-        // Tính trước tổng điểm thối 2 & thối hàng của tất cả đối thủ để trừ tương ứng cho người về Nhất
+        // Tính trước tổng điểm thối 3♠, 2 & thối hàng của tất cả đối thủ để trừ tương ứng cho người về Nhất
         let totalThoiBonusForWinner = 0;
         const handPenalties = {};
+        let thoi3SpadesVictimName = null;
         players.forEach(p => {
           if (p.id !== winnerId) {
             const hp = calculateHandPenalty(p.hand);
             handPenalties[p.id] = hp;
             totalThoiBonusForWinner += hp.extraPts * mult;
+            if (hp.hasThoi3Spades) thoi3SpadesVictimName = p.name;
           }
         });
+        if (thoi3SpadesVictimName) {
+          triggerThoiThreeSpadesCryFx(thoi3SpadesVictimName, false);
+        }
 
         players.forEach(p => {
           const isWinner = p.id === winnerId;
@@ -2892,6 +2959,10 @@
       }
       if (msg.type === 'TOI_TRANG_FX') {
         triggerToiTrangFx(msg.winnerName, msg.reason, true);
+        return;
+      }
+      if (msg.type === 'THOI_3S_FX') {
+        triggerThoiThreeSpadesCryFx(msg.victimName, true);
         return;
       }
       if (msg.type === 'TICK') {
