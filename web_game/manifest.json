@@ -1,0 +1,10 @@
+{
+  "name": "Tiến Lên Miền Nam Online",
+  "short_name": "Tiến Lên",
+  "description": "Web Game Tiến Lên Miền Nam 2-4 người chơi online qua mã phòng & link mời.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#061b10",
+  "theme_color": "#0b2c1a"
+}
