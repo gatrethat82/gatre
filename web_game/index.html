@@ -2511,13 +2511,25 @@
         `<button type="button" class="av-choice ${av === pickedAvatar ? 'picked' : ''}" onclick="pickAvatar('${av}')">${av}</button>`
       ).join('');
 
-      // Tự đọc ?room=123456 nếu mở từ link mời Zalo
+      // Tự đọc ?room=123456 nếu mở từ link mời Zalo, hoặc điền sẵn mã phòng vừa chơi nếu lỡ bị thoát
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room');
+      const lastRoom = localStorage.getItem('tlmn_last_room');
       if (roomParam && /^\d{4,6}$/.test(roomParam)) {
         document.getElementById('joinCodeInput').value = roomParam;
         setLobbyStatus(`🔗 Đã nhận mã phòng ${roomParam} từ link mời — nhập tên rồi bấm "Vào phòng"!`);
+      } else if (lastRoom && /^\d{4,6}$/.test(lastRoom)) {
+        document.getElementById('joinCodeInput').value = lastRoom;
       }
+    }
+
+    function getPersistentPlayerId() {
+      let pid = localStorage.getItem('tlmn_player_id');
+      if (!pid) {
+        pid = 'p_' + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem('tlmn_player_id', pid);
+      }
+      return pid;
     }
 
     function pickAvatar(av) {
@@ -2691,7 +2703,8 @@
       }
       const prof = getMyProfile();
       currentRoomCode = code;
-      myPlayerId = 'p_' + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem('tlmn_last_room', code);
+      myPlayerId = getPersistentPlayerId();
       setLobbyStatus(`⏳ Đang kết nối tới phòng ${code} (xuyên NAT/4G)...`);
       clearTimeout(joinTimeoutHandle);
       if (peerObj) { try { peerObj.destroy(); } catch (_) {} }
@@ -2728,7 +2741,9 @@
         });
         hostConn.on('close', () => {
           clearTimeout(joinTimeoutHandle);
-          showToast('❌ Đã mất kết nối với máy Host!');
+          document.getElementById('joinCodeInput').value = currentRoomCode;
+          showToast('⚠️ Bị thoát kết nối — nhập lại mã phòng để vào tiếp!');
+          setLobbyStatus(`⚠️ Bạn vừa bị thoát khỏi phòng ${currentRoomCode}. Bấm "Vào phòng" để vào lại đúng bài đang chơi!`);
           openLobby();
         });
       });
@@ -2741,26 +2756,47 @@
     function handleHostIncoming(conn, msg) {
       if (!msg || !msg.type) return;
       if (msg.type === 'JOIN') {
-        if (players.length >= 4 && !players.some(p => p.id === msg.playerId)) {
+        const isInGame = document.getElementById('lobbyOverlay').classList.contains('hidden');
+
+        // 1. Kiểm tra xem có phải người chơi cũ bị thoát đang vào lại (Rejoin) không
+        let existing = players.find(p => p.id === msg.playerId);
+        if (!existing && msg.name) {
+          existing = players.find(p =>
+            p.id !== 'host' &&
+            p.name.trim().toLowerCase() === String(msg.name).trim().toLowerCase() &&
+            (!clientConns[p.id] || !clientConns[p.id].open)
+          );
+        }
+
+        if (existing) {
+          conn.metadata = { playerId: existing.id };
+          clientConns[existing.id] = conn;
+          safeSend(conn, { type: 'REJOIN_ACCEPTED', assignedPlayerId: existing.id });
+          showToast(`🔄 ${existing.name} đã vào lại phòng!`);
+          renderLobbyPlayers();
+          broadcastRoomPlayers();
+          if (isInGame) broadcastOnlineState();
+          return;
+        }
+
+        // 2. Người chơi mới tinh
+        if (isInGame) {
+          safeSend(conn, { type: 'REJECT', reason: 'Ván đấu đang diễn ra! Nhập đúng tên cũ nếu bạn vừa bị thoát.' });
+          return;
+        }
+        if (players.length >= 4) {
           safeSend(conn, { type: 'REJECT', reason: 'Phòng đã đủ 4 người!' });
           return;
         }
         conn.metadata = { playerId: msg.playerId };
         clientConns[msg.playerId] = conn;
-        if (!players.some(p => p.id === msg.playerId)) {
-          players.push({
-            id: msg.playerId, name: msg.name, avatar: msg.avatar, score: 0,
-            hand: [], passed: false, finished: false, chat: '', matchChopPenalty: 0, matchChopLogs: []
-          });
-        }
+        players.push({
+          id: msg.playerId, name: msg.name, avatar: msg.avatar, score: 0,
+          hand: [], passed: false, finished: false, chat: '', matchChopPenalty: 0, matchChopLogs: []
+        });
         renderLobbyPlayers();
         broadcastRoomPlayers();
-        // Nếu ván đã bắt đầu, đồng bộ ngay trạng thái bàn cho máy vừa vào
-        if (!document.getElementById('lobbyOverlay').classList.contains('hidden')) {
-          showToast(`🔵 ${msg.name} vừa vào phòng (${players.length}/4)!`);
-        } else {
-          broadcastOnlineState();
-        }
+        showToast(`🔵 ${msg.name} vừa vào phòng (${players.length}/4)!`);
         return;
       }
 
@@ -2820,6 +2856,12 @@
 
     function handleClientIncoming(msg) {
       if (!msg || !msg.type) return;
+      if (msg.type === 'REJOIN_ACCEPTED') {
+        myPlayerId = msg.assignedPlayerId;
+        localStorage.setItem('tlmn_player_id', myPlayerId);
+        showToast('🔄 Đã khôi phục vào lại phòng thành công!');
+        return;
+      }
       if (msg.type === 'REJECT') {
         setLobbyStatus(`❌ ${msg.reason}`);
         return;
