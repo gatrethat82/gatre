@@ -25,6 +25,9 @@ jobs:
       - name: Tải thư viện Flutter & sinh Podfile
         run: flutter pub get
 
+      - name: Tạo bộ icon app lá bài 2 Cơ cho iOS
+        run: dart run flutter_launcher_icons
+
       - name: Tích hợp Native CoreBluetooth GATT Server, Info.plist & Podfile
         run: dart run scripts/configure_ios.dart
 

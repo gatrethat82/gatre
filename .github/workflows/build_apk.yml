@@ -34,6 +34,9 @@ jobs:
       - name: Tải thư viện Dart/Flutter
         run: flutter pub get
 
+      - name: Tạo bộ icon app lá bài 2 Cơ cho Android
+        run: dart run flutter_launcher_icons
+
       - name: Biên dịch file cài đặt APK (Release)
         run: flutter build apk --release
 
