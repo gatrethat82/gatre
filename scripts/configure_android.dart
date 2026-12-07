@@ -87,5 +87,22 @@ class MainActivity : FlutterActivity() {
     manifestFile.writeAsStringSync(manifest);
   }
 
+  // 5. Tắt lintVitalAnalyzeRelease để tránh bug NoSuchMethodError (List.removeLast) của AGP Lint trên JDK 17
+  final rootBuildGradle = File('android/build.gradle.kts');
+  if (rootBuildGradle.existsSync()) {
+    var rootGradleText = rootBuildGradle.readAsStringSync();
+    if (!rootGradleText.contains('lintVitalAnalyzeRelease')) {
+      rootGradleText += '''
+
+subprojects {
+    tasks.matching { it.name.contains("lintVital", ignoreCase = true) }.configureEach {
+        enabled = false
+    }
+}
+''';
+      rootBuildGradle.writeAsStringSync(rootGradleText);
+    }
+  }
+
   stdout.writeln('Đã cấu hình xong Android Native BLE GATT Server (package: $packageName).');
 }
